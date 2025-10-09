@@ -873,6 +873,39 @@ sudo tail -f /var/log/nginx/error.log
 pm2 logs uav-dashboard --err
 ```
 
+### Problem: Login berhasil tapi kembali ke halaman login
+
+**Gejala**: Username/password + bypass code diterima (response `success: true`), tetapi page reload ke `/login.html` dan dashboard tidak terbuka.
+
+**Penyebab umum**: Cookie session tidak tersimpan karena request HTTPS melewati reverse proxy (Nginx) namun Express tidak percaya terhadap proxy tersebut sehingga `secure` cookie tidak dikirim.
+
+**Langkah perbaikan**:
+
+```bash
+# 1. Pastikan situs diakses lewat HTTPS
+curl -I https://swarnakasaiteratd.tech | head -n 1
+# Output harus: HTTP/2 200
+
+# 2. Pastikan NODE_ENV=production di file .env
+grep NODE_ENV ~/KRTI-MQTT-TD-2025/DASHBOARD/.env
+
+# 3. Cek log server - harus muncul pesan berikut setelah restart PM2:
+pm2 logs uav-dashboard --lines 30 | grep "Trust proxy enabled"
+# Jika tidak ada, jalankan: pm2 restart uav-dashboard
+
+# 4. Validasi header dari Nginx mengirim X-Forwarded-Proto=https
+sudo tail -n 20 /var/log/nginx/uav-dashboard-access.log | grep login
+
+# 5. Test cookie dari browser
+#   - Buka DevTools → Application → Cookies → https://swarnakasaiteratd.tech
+#   - Harus ada cookie bernama "uav.session.id"
+```
+
+Jika cookie masih tidak muncul:
+
+- Pastikan blok `location /` di `/etc/nginx/sites-enabled/uav-dashboard` memiliki `proxy_set_header X-Forwarded-Proto $scheme;` (lihat template repo).
+- Akses hanya melalui `https://` (bukan `http://`). Jika masih menggunakan HTTP saja untuk debugging, sementara jalankan `NODE_ENV=development` sehingga cookie tidak `secure`, lalu kembalikan ke `production` setelah HTTPS aktif.
+
 ### Problem: WebSocket/Socket.IO tidak connect
 
 **Symptoms**: Dashboard stuck "Connecting...", no real-time data

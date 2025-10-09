@@ -656,6 +656,17 @@ if (CONFIG.MQTT.ENABLED) {
 const app = express();
 const server = http.createServer(app);
 
+// When running behind a reverse proxy (e.g. Nginx on a VPS), Express needs to
+// trust the proxy in order to correctly detect HTTPS connections. Without this
+// setting, secure cookies will not be issued even when the original request
+// uses HTTPS, causing the session cookie to be dropped in production.
+if (CONFIG.ENVIRONMENT === 'production') {
+    app.set('trust proxy', 1); // Trust first proxy (Nginx / load balancer)
+    logger.info('Server', 'Trust proxy enabled for production', {
+        trustProxy: app.get('trust proxy')
+    });
+}
+
 // Security middleware
 app.use(helmet({
     contentSecurityPolicy: false, // Allow inline scripts for dashboard
